@@ -102,6 +102,7 @@
     "dlss5": true,
     "hdr": true,
     "hires": true,
+    "stereo": true,
     "render_scale": true,
     "frame_gen": true,
     "fg_mult": true,

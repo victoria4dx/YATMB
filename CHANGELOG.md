@@ -5,6 +5,8 @@
 - **Native HDR10 output:** Unreal Engine's own ST 2084 output renders into 10-bit window textures and an HDR10 swapchain, so nothing is expanded from SDR. Peak brightness, paper white and interface brightness are sliders in F1 → Display and apply at once.
 - **6K (`6144x3456`) and 8K (`7680x4320`) internal resolutions.** The game's memory pool grows from 9 GiB to 22 GiB for them, and to 26 GiB on GPUs with 32 GB of VRAM or more; Yoshi's first level uses 18.7 GiB at 8K.
 - **DLSS 5 Neural Rendering** over the temporal upscaler's output, with the player's own `nvngx_dlssnr.dll` beside the executable (not included).
+- **Native stereoscopic 3D:** side-by-side, over/under and LeiaSR output from two views rendered by Unreal Engine itself, with depth, convergence, interface depth and eye swap in F1 → Display. The interface and the F1 menu are drawn for each eye, and the temporal upscalers and DLSS 5 keep a separate history per eye. Frame generation and frame warp stay off in 3D.
+- **The upscaler follows a change of output size while the game runs.** The game kept its first network, so the picture was cut off at the right after such a change.
 - **32:9 super ultrawide, and levels that fill wide screens.** `aspect = 32:9`, or `auto` on such a monitor, renders 2160p as `7680x2160`, 1440p as `5120x1440` and 1080p as `3840x1080`. At 21:9 and 32:9 the level cameras no longer stop at a 16:9 picture between black bars: they keep their vertical field of view and show more of the world at the sides. `auto` follows the monitor in fullscreen, where it used the window size setting before. 6K and 8K keep to the pixel count of `7680x4320` in wide shapes.
 
 ---

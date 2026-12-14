@@ -114,10 +114,11 @@ static struct {
     wchar_t dir[MAX_PATH];
     const wchar_t *paths[1];
     NgxParam *caps, *params;
-    Feature *cur, *retired;
+    Feature *cur[2], *retired;   // one for each of eval_dlss_view's views: a feature holds its view's history
     Tuning pending;
-    int pending_frames, reset;
+    int pending_frames, reset[2];
     uint64_t frames;
+    int single_frames;          // frames since the second view was last drawn
     PFN_vkCmdPushDescriptorSetKHR push;
     VkDescriptorSetLayout dsl;
     VkPipelineLayout layout;
@@ -339,6 +340,15 @@ static void reap(VkCtx *c) {
     }
 }
 
+static void retire(int view, uint64_t fence) {
+    Feature *f = N.cur[view];
+    if (!f) return;
+    f->next = N.retired;
+    N.retired = f;
+    vk_completion_add(fence, mark_done, f);
+    N.cur[view] = NULL;
+}
+
 static void full_barrier(VkCommandBuffer cb) {
     VkMemoryBarrier2 mb = {
         .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
@@ -458,7 +468,7 @@ void vk_dlssnr_eval_nvn2(VkCommandBuffer cb, const p_eval_dlss *p, uint64_t fenc
     if (N.retired) reap(c);
     if (!wanted()) {
         if (vk_dlssnr_state() == DLSSNR_RUNNING) set_state(DLSSNR_READY);
-        N.reset = 1;   // what it remembers is old when it comes back
+        N.reset[0] = N.reset[1] = 1;   // what they remember is old when it comes back
         return;
     }
     if (vk_dlssnr_state() == DLSSNR_FAILED || !p->out_color || !p->depth || !p->mv) return;
@@ -475,18 +485,15 @@ void vk_dlssnr_eval_nvn2(VkCommandBuffer cb, const p_eval_dlss *p, uint64_t fenc
     Tuning want = tuning_from_cfg();
     if (memcmp(&want, &N.pending, sizeof want)) N.pending = want, N.pending_frames = 0;
     else N.pending_frames++;
-    int resized = N.cur && (N.cur->w != w || N.cur->h != h);
-    if (!N.cur || resized || (memcmp(&want, &N.cur->tune, sizeof want) && N.pending_frames >= SETTLE_FRAMES)) {
-        if (N.cur) {
-            N.cur->next = N.retired;
-            N.retired = N.cur;
-            vk_completion_add(fence, mark_done, N.cur);
-            N.cur = NULL;
-        }
-        if (!(N.cur = make_feature(c, cb, w, h, &want))) return;
-        N.reset = 1;
+    int view = eval_dlss_view(p);
+    if (!view && N.cur[1] && ++N.single_frames > 60) retire(1, fence);   // 3D was turned off
+    if (view) N.single_frames = 0;
+    Feature *f = N.cur[view];
+    if (!f || f->w != w || f->h != h || (memcmp(&want, &f->tune, sizeof want) && N.pending_frames >= SETTLE_FRAMES)) {
+        retire(view, fence);
+        if (!(f = N.cur[view] = make_feature(c, cb, w, h, &want))) return;
+        N.reset[view] = 1;
     }
-    Feature *f = N.cur;
 
     Views *vs = calloc(1, sizeof *vs);
     if (!vs) return;
@@ -512,19 +519,19 @@ void vk_dlssnr_eval_nvn2(VkCommandBuffer cb, const p_eval_dlss *p, uint64_t fenc
     set_u(N.params, "DLSSNR.Width", w);
     set_u(N.params, "DLSSNR.Height", h);
     set_u(N.params, "DLSSNR.DepthInverted", 1);   // Unreal Engine 5: 1 near, 0 far
-    set_u(N.params, "DLSSNR.Reset", N.reset || p->history_reset);
+    set_u(N.params, "DLSSNR.Reset", N.reset[view] || p->history_reset);
     set_f(N.params, "DLSSNR.MVecScaleX", p->mv_scale_x != 0.0f ? p->mv_scale_x : 1.0f);   // to pixels of the render size
     set_f(N.params, "DLSSNR.MVecScaleY", p->mv_scale_y != 0.0f ? p->mv_scale_y : 1.0f);
     SET_RECT("Color", 0, 0, w, h);
     SET_RECT("Output", 0, 0, w, h);
-    SET_RECT("Depth", p->in_x, p->in_y, iw, ih);
-    SET_RECT("MVec", p->in_x, p->in_y, iw, ih);
+    SET_RECT("Depth", p->depth_x, p->depth_y, iw, ih);
+    SET_RECT("MVec", p->mv_x, p->mv_y, iw, ih);
     rec_drain();
     int r = G.eval(cb, f->handle, N.params, NULL);
     full_barrier(cb);
     vk_completion_add(fence, free_views, vs);
     if (!NGX_OK(r)) { fail("running the model", r); return; }
-    N.reset = 0;
+    N.reset[view] = 0;
 
     pc[4] = 1;
     codec_pass(cb, vs->v[0], f->view[1], f->view[0], pc);
@@ -547,7 +554,8 @@ void vk_dlssnr_eval_nvn2(VkCommandBuffer cb, const p_eval_dlss *p, uint64_t fenc
 void vk_dlssnr_shutdown(VkCtx *c) {
     if (c && c->device) {
         for (Feature *f = N.retired, *next; f; f = next) next = f->next, free_feature(c, f);
-        if (N.cur) free_feature(c, N.cur);
+        for (int i = 0; i < 2; i++)
+            if (N.cur[i]) free_feature(c, N.cur[i]);
         if (N.params) G.free_params(N.params);
         if (N.caps) G.free_params(N.caps);
         int in_use = 0;   // Streamline shuts NGX down for both

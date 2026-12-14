@@ -82,6 +82,9 @@ pub struct FeatureFlags {
     pub dlss5: bool,
     #[serde(default)]
     pub hdr: bool,
+    /// Native stereoscopic 3D
+    #[serde(default)]
+    pub stereo: bool,
     /// 6K and 8K internal resolutions
     #[serde(default)]
     pub hires: bool,
@@ -121,6 +124,7 @@ impl Default for FeatureFlags {
             dlss_model: false,
             dlss5: false,
             hdr: false,
+            stereo: false,
             hires: false,
             shadow_scale: false,
             fg_mult: false,
