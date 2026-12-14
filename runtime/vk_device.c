@@ -12,6 +12,7 @@
 #include "host.h"
 #include "vk.h"
 #include "vk_dlss.h"
+#include "vk_dlssnr.h"
 #include "vk_framewarp.h"
 #include "vk_fsr4.h"
 #include "vk_fsr_fg.h"
@@ -88,6 +89,9 @@ static int create_instance(void) {
         if (enum_ver && enum_ver(&loader_ver) == VK_SUCCESS && loader_ver >= VK_API_VERSION_1_4)
             inst_ver = VK_API_VERSION_1_4;
     }
+    // HDR10 surface formats are only listed with this one (gfx_present.c)
+    if (ip && has_ext(ip, ni, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME))
+        ext[n_ext++] = VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME;
     vk_dlss_pre_instance(ip, ni, ext, &n_ext, 46);
     vk_xess_pre_instance(ip, ni, ext, &n_ext, 46, inst_ver);
 #ifdef _WIN32
@@ -177,6 +181,35 @@ static int name_has(const char *s, const char *sub) {
     for (size_t n = strlen(sub); *s; s++)
         if (!strncasecmp(s, sub, n)) return 1;
     return 0;
+}
+
+// Video memory of the GPU the game will most likely run on, before the renderer exists: the one TOTK_GPU_INDEX or
+// TOTK_GPU_NAME picks, else the largest of the discrete GPUs. 0 when there is none. An instance of its own answers it.
+uint64_t vk_vram_bytes_early(void) {
+    VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_1};
+    VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app};
+    VkInstance inst;
+    if (vkCreateInstance(&ci, NULL, &inst) != VK_SUCCESS) return 0;
+    VkPhysicalDevice pd[16];
+    uint32_t n = 16;
+    if (vkEnumeratePhysicalDevices(inst, &n, pd) < 0) n = 0;   // VK_INCOMPLETE keeps the first 16
+    const char *e = cfg_get("TOTK_GPU_INDEX"), *name = cfg_get("TOTK_GPU_NAME");
+    int want = e && *e ? atoi(e) : -1;
+    uint64_t best = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        VkPhysicalDeviceProperties p;
+        VkPhysicalDeviceMemoryProperties m;
+        vkGetPhysicalDeviceProperties(pd[i], &p);
+        if (p.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) continue;
+        if (want >= 0 && (int)i != want) continue;
+        if (name && *name && !name_has(p.deviceName, name)) continue;
+        vkGetPhysicalDeviceMemoryProperties(pd[i], &m);
+        for (uint32_t h = 0; h < m.memoryHeapCount; h++)
+            if ((m.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && m.memoryHeaps[h].size > best)
+                best = m.memoryHeaps[h].size;
+    }
+    vkDestroyInstance(inst, NULL);
+    return best;
 }
 
 // First discrete GPU with Vulkan 1.3, the required extensions and a graphics+present queue; TOTK_GPU_INDEX (index) or
@@ -385,6 +418,7 @@ static int create_device(void) {
         }
     }
     if (has_ext(ep, ne, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) { g_vk.has_memory_budget = 1; ext[n_ext++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME; }
+    if (has_ext(ep, ne, VK_EXT_HDR_METADATA_EXTENSION_NAME)) { g_vk.has_hdr_metadata = 1; ext[n_ext++] = VK_EXT_HDR_METADATA_EXTENSION_NAME; }
     // GPU breadcrumbs for a lost device (vk_crumbs.c): AMD's drivers and RADV report it.
     if (has_ext(ep, ne, VK_AMD_BUFFER_MARKER_EXTENSION_NAME)) { g_vk.has_buffer_marker = 1; ext[n_ext++] = VK_AMD_BUFFER_MARKER_EXTENSION_NAME; }
     if (has_ext(ep, ne, VK_KHR_PRESENT_ID_EXTENSION_NAME) && has_ext(ep, ne, "VK_NV_low_latency2")) {
@@ -557,6 +591,7 @@ static int create_device(void) {
                                               .queueFamilyIndex = g_vk.compute_family, .queueCount = comp_qcount,
                                               .pQueuePriorities = prios};
     }
+    vk_dlssnr_pre_device(g_vk.props.vendorID, ep, ne, ext, &n_ext, (uint32_t)(sizeof ext / sizeof *ext));
     uint32_t sl_queues = 0;
     vk_fsr4_pre_device(ep, ne, ext, &n_ext, (uint32_t)(sizeof ext / sizeof *ext));
     vk_xess_pre_device(g_vk.instance, g_vk.phys, ep, ne, ext, &n_ext, (uint32_t)(sizeof ext / sizeof *ext));
@@ -738,6 +773,7 @@ static void destroy_all(void) {
     if (g_vk.device) vk_xefg_shutdown(&g_vk);
     if (g_vk.device) vk_fsr4_shutdown(&g_vk);
     if (g_vk.device) vk_xess_shutdown(&g_vk);
+    if (g_vk.device) vk_dlssnr_shutdown(&g_vk);
     if (g_vk.device) vk_dlss_shutdown(&g_vk);
     if (g_vk.device) vk_clear_shutdown(g_vk.device);
     if (g_vk.device) vk_astc_release();

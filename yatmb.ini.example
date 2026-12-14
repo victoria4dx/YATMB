@@ -1,6 +1,6 @@
 # Yoshi and the Mysterious Book PC (SteelTemple YATMB) — example / safe defaults
 # Hardware-agnostic baseline. Do not ship a personal yatmb.ini in releases.
-# Players can raise internal resolution (720p/900p/1080p/1440p/2160p), fullscreen,
+# Players can raise internal resolution (720p/900p/1080p/1440p/2160p/6K/8K), fullscreen,
 # upscaling, and visual preferences in-game (F1) or in YATMBLauncher after install.
 
 [paths]
@@ -20,6 +20,10 @@ upscaler = fsr
 upscaler_preset = quality
 # dlss_model = auto (options: auto, transformer2, transformer, cnn)
 dlss_model = auto
+# dlss5 = off (options: off, on): DLSS 5 Neural Rendering over DLSS, FSR 3/4 or XeSS. Needs an NVIDIA GPU and your own
+# nvngx_dlssnr.dll beside the executable. dlss5_style = default, natural or cinematic; dlss5_intensity,
+# dlss5_structure and dlss5_tone = 0..200 (percent)
+dlss5 = off
 # fsr4_model = auto (options: auto, lite)
 fsr4_model = auto
 sharpness = 80
@@ -35,12 +39,19 @@ antilag2 = off
 xell = off
 # framewarp = 0 (EXPERIMENTAL Reflex 2-style pure-Vulkan Frame Warp: 0=off [default], 1=on)
 framewarp = 0
+# hdr = off (options: off, on): native HDR10 output; the display must be in HDR mode. Brightness in cd/m2 (nits):
+# hdr_peak = 400..4000 (what the display reaches), hdr_paper_white and hdr_ui_brightness = 80..500
+hdr = off
+hdr_peak = 1000
+hdr_paper_white = 203
+hdr_ui_brightness = 203
 vk_present = fifo
 perf_overlay = off
 color_preset = default
 
 [graphics]
-# original = Switch 2 baseline; also supports 720, 900, 1080, 1440, 2160 (native 4K)
+# original = Switch 2 baseline; also supports 720, 900, 1080, 1440, 2160 (4K), 3456 (6K, 6144x3456),
+# 4320 (8K, 7680x4320). 6K and 8K need a lot of memory (tested on a 32 GB graphics card).
 resolution = original
 aniso = 16
 # memory = auto (mirror on discrete GPUs, import on UMA/iGPUs)

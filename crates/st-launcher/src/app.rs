@@ -802,7 +802,9 @@ impl LauncherApp {
                         ("1080", "1080p (Full HD)"),
                         ("1440", "1440p (QHD)"),
                         ("2160", "2160p (Native 4K)"),
-                    ],
+                        ("3456", "3456p (Native 6K)"),
+                        ("4320", "4320p (Native 8K)"),
+                    ][..if self.manifest.features.hires { 8 } else { 6 }],
                 );
                 ui.add_space(8.0);
                 ui.separator();
@@ -1103,7 +1105,9 @@ impl LauncherApp {
                             ("1080", "1080p"),
                             ("1440", "1440p"),
                             ("2160", "2160p (4K)"),
-                        ],
+                            ("3456", "3456p (6K)"),
+                            ("4320", "4320p (8K)"),
+                        ][..if self.manifest.features.hires { 8 } else { 6 }],
                     );
                     self.draw_combo_setting(
                         ui,
@@ -1119,6 +1123,8 @@ impl LauncherApp {
                             ("2560x1440", "2560x1440 (1440p)"),
                             ("3440x1440", "3440x1440 (21:9 UW)"),
                             ("3840x2160", "3840x2160 (4K)"),
+                            ("6144x3456", "6144x3456 (6K)"),
+                            ("7680x4320", "7680x4320 (8K)"),
                         ],
                     );
                     self.draw_combo_setting(
@@ -1142,6 +1148,30 @@ impl LauncherApp {
                         "fullscreen",
                         &[("0", "Windowed"), ("2", "Borderless"), ("1", "Fullscreen")],
                     );
+                    if self.manifest.features.hdr {
+                        self.draw_combo_setting(
+                            ui,
+                            "set_hdr",
+                            "HDR Output",
+                            "hdr",
+                            &[("off", "Off"), ("on", "On (HDR10)")],
+                        );
+                        self.draw_combo_setting(
+                            ui,
+                            "set_hdr_peak",
+                            "HDR Peak Brightness",
+                            "hdr_peak",
+                            &[
+                                ("400", "400 nits"),
+                                ("600", "600 nits"),
+                                ("800", "800 nits"),
+                                ("1000", "1000 nits"),
+                                ("1500", "1500 nits"),
+                                ("2000", "2000 nits"),
+                                ("4000", "4000 nits"),
+                            ],
+                        );
+                    }
                     if self.manifest.features.dlss {
                         let up_opts: &[(&str, &str)] = if self.manifest.features.fsr4 {
                             #[cfg(windows)]
@@ -1253,6 +1283,18 @@ impl LauncherApp {
                                 ("transformer2", "Transformer 2 (DLSS 4.5 M/L)"),
                                 ("transformer", "Transformer (DLSS 4 K)"),
                                 ("cnn", "CNN (Preset F)"),
+                            ],
+                        );
+                    }
+                    if self.manifest.features.dlss5 {
+                        self.draw_combo_setting(
+                            ui,
+                            "set_dlss5",
+                            "DLSS 5 Neural Rendering",
+                            "dlss5",
+                            &[
+                                ("off", "Off"),
+                                ("on", "On (needs your nvngx_dlssnr.dll)"),
                             ],
                         );
                     }

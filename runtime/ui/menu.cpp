@@ -39,6 +39,7 @@ static int g_font_bad;
 extern "C" {
 #include "cfg.h"
 #include "game_profile.h"
+#include "hdr.h"
 #include "input.h"
 #include "input_map.h"
 #include "perfmon.h"
@@ -47,6 +48,7 @@ extern "C" {
 #include "ui/menu.h"
 #include "ui_text.h"
 #include "vk_dlss.h"
+#include "vk_dlssnr.h"
 #include "vk_fg.h"
 #include "vk_framewarp.h"
 #include "vk_fsr4.h"
@@ -483,7 +485,7 @@ static void list_gpus(VkInstance inst) {
 
 // Window sizes: the common 16:9 sizes that fit the monitor, the 1920x1080 default and the current size.
 static const int kSizes[][2] = {{1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3200, 1800},
-                                {3840, 2160}};
+                                {3840, 2160}, {6144, 3456}, {7680, 4320}};
 enum { MAX_SIZES = sizeof kSizes / sizeof *kSizes + 1 };
 
 static void row_window_size(void) {
@@ -642,6 +644,18 @@ static void row_rumble(void) {
     opt_choice_list("NS2_RUMBLE_STRENGTH", UI_MENU_RUMBLE, vals, names, 4, UI_MENU_RUMBLE_DESC, cur);
 }
 
+// HDR10 output (hdr.h): the engine tone maps the scene for the display's peak itself.
+static void rows_hdr(void) {
+    if (!hdr_supported()) return;
+    opt_group(UI_MENU_HDR_GROUP);
+    static const UiTextId onoff[] = {UI_MENU_OFF, UI_MENU_ON};
+    opt_choice("NS2_HDR", UI_MENU_HDR, onoff, 2, UI_MENU_HDR_DESC,
+               hdr_display() == 0 && !strcmp(cfg_value("NS2_HDR"), "on") ? menu_text(UI_MENU_HDR_NO_DISPLAY) : nullptr);
+    opt_slider("NS2_HDR_PEAK", UI_MENU_HDR_PEAK, 400, 4000, UI_MENU_HDR_PEAK_DESC, 50, "%.0f nits");
+    opt_slider("NS2_HDR_PAPER_WHITE", UI_MENU_HDR_PAPER, 80, 500, UI_MENU_HDR_PAPER_DESC, 5, "%.0f nits");
+    opt_slider("NS2_HDR_UI_BRIGHTNESS", UI_MENU_HDR_UI, 80, 500, UI_MENU_HDR_UI_DESC, 5, "%.0f nits");
+}
+
 static void tab_display(float scale) {
     opt_begin("##display", scale);
     static const UiTextId mode[] = {UI_MENU_MODE_DOCKED, UI_MENU_MODE_HANDHELD};
@@ -656,6 +670,7 @@ static void tab_display(float scale) {
     row_fps_limit();
     static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
     opt_choice("NS2_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
+    rows_hdr();
     rows_color();
     opt_end();
 }
@@ -699,12 +714,37 @@ static const char *fg_status_note(void) {
     return nullptr;
 }
 
+static void rows_dlss5(void) {
+#ifdef _WIN32
+    if (!vk_gpu_is_nvidia()) return;
+    opt_group(UI_MENU_DLSS5_GROUP);
+    const DlssNrState st = vk_dlssnr_state();
+    const bool sr = vk_fsr4_wanted() ? vk_fsr4_available() : vk_xess_wanted() ? vk_xess_available() : vk_dlss_available();
+    const bool on = !strcmp(cfg_value("NS2_DLSS5"), "on");
+    if (st == DLSSNR_NO_FILE) opt_disable_next(UI_MENU_DLSS5_NO_FILE);
+    else if (st == DLSSNR_NO_GPU) opt_disable_next(UI_MENU_DLSS5_NO_GPU);
+    static const UiTextId onoff[] = {UI_MENU_OFF, UI_MENU_ON};
+    opt_choice("NS2_DLSS5", UI_MENU_DLSS5, onoff, 2, UI_MENU_DLSS5_DESC,
+               st == DLSSNR_FAILED ? menu_text(UI_MENU_DLSS5_FAILED) : on && !sr ? menu_text(UI_MENU_DLSS5_NO_SR) : nullptr);
+    if (!on || st == DLSSNR_NO_FILE || st == DLSSNR_NO_GPU) return;
+    static const char *const sv[] = {"default", "natural", "cinematic"}, *const sn[] = {"Default", "Natural", "Cinematic"};
+    opt_choice_list("NS2_DLSS5_STYLE", UI_MENU_DLSS5_STYLE, sv, sn, 3, UI_MENU_DLSS5_STYLE_DESC);
+    static const char *const pv[] = {"auto", "1", "2", "3"}, *const pn[] = {"Auto", "1", "2", "3"};
+    opt_choice_list("NS2_DLSS5_PRESET", UI_MENU_DLSS5_PRESET, pv, pn, 4, UI_MENU_DLSS5_PRESET_DESC);
+    opt_slider("NS2_DLSS5_INTENSITY", UI_MENU_DLSS5_INTENSITY, 0, 200, UI_MENU_DLSS5_INTENSITY_DESC, 5, "%.0f %%");
+    opt_slider("NS2_DLSS5_STRUCTURE", UI_MENU_DLSS5_STRUCTURE, 0, 200, UI_MENU_DLSS5_STRUCTURE_DESC, 5, "%.0f %%");
+    opt_slider("NS2_DLSS5_TONE", UI_MENU_DLSS5_TONE, 0, 200, UI_MENU_DLSS5_TONE_DESC, 5, "%.0f %%");
+#endif
+}
+
 static void tab_graphics(float scale) {
     opt_begin("##graphics", scale);
     {
-        static const char *const vals[] = {"original", "720", "900", "1080", "1440", "2160"};
-        const char *names[] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "720p", "900p", "1080p", "1440p", "2160p (4K)"};
-        opt_choice_list("NS2_RESOLUTION", UI_MENU_RESOLUTION, vals, names, 6, UI_MENU_RESOLUTION_DESC);
+        static const char *const vals[] = {"original", "720", "900", "1080", "1440", "2160", "3456", "4320"};
+        const char *names[] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "720p", "900p", "1080p", "1440p", "2160p (4K)",
+                               "3456p (6K)", "4320p (8K)"};
+        int n = game_profile_has(GAME_QUIRK_UE5_CVAR_RES) ? 8 : 6;   // the other engines' hooks end at 2160 lines
+        opt_choice_list("NS2_RESOLUTION", UI_MENU_RESOLUTION, vals, names, n, UI_MENU_RESOLUTION_DESC);
     }
     {
         static const char *const asp_vals[] = {"fit", "auto", "16:9", "21:9", "16:10", "stretch"};
@@ -857,6 +897,7 @@ static void tab_graphics(float scale) {
         static const char *const fw_names[] = {"Auto", "Camera stick", "Left stick", "Demo sweep"};
         opt_choice_list("NS2_FRAMEWARP_MODE", UI_MENU_FRAMEWARP_MODE, fw_vals, fw_names, 4, UI_MENU_FRAMEWARP_MODE_DESC);
     }
+    rows_dlss5();
     opt_end();
 }
 
@@ -1978,6 +2019,16 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     if (open) layout_menu(t->width, t->height, scale);
     perf_draw(t, scale);
     ImGui::Render();
+    if (t->hdr) {   // the vertex colours as ST 2084 values, white at the interface brightness; the font is coverage only
+        HdrSettings hs;
+        hdr_settings(&hs);
+        ImU32 in = 0, out = hdr_encode_ui(0, (float)hs.ui);
+        for (ImDrawList *l : ImGui::GetDrawData()->CmdLists)
+            for (ImDrawVert &v : l->VtxBuffer) {
+                if (v.col != in) in = v.col, out = hdr_encode_ui(in, (float)hs.ui);
+                v.col = out;
+            }
+    }
     if (open) g_save_pending = opt_save_tick(0);
     g_cost_ns += plat_now_ns() - t0;
     if (g_test.page >= 0 && frame >= g_test.opened + g_test.per_page * (uint64_t)(g_test.page + 1)) {

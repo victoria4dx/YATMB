@@ -702,6 +702,11 @@ INI_SECTIONS: list[tuple[str, set[str]]] = [
             "fg_mode",
             "perf_overlay",
             "color_preset",
+            "hdr",
+            "hdr_peak",
+            "hdr_paper_white",
+            "hdr_ui_brightness",
+            "dlss5",
         },
     ),
     ("frame rate", {"fps_limit"}),
@@ -787,6 +792,11 @@ def clean_default_settings() -> dict[str, str]:
         "perf_overlay": "off",
         "aniso": "16",
         "color_preset": "default",
+        "hdr": "off",
+        "hdr_peak": "1000",
+        "hdr_paper_white": "203",
+        "hdr_ui_brightness": "203",
+        "dlss5": "off",
         "pad_layout": "auto",
         "stick_deadzone": "8",
         "volume": "100",
@@ -885,8 +895,8 @@ class YATMBLauncherApp(tk.Tk):
         self.gpu_name = "Checking GPU..."
 
         self.title(f"{APP_TITLE} {self.version} — Yoshi and the Mysterious Book PC")
-        self.geometry("1060x750")
-        self.minsize(940, 690)
+        self.geometry("1060x770")
+        self.minsize(940, 760)
         self.configure(bg=C_BG)
 
         self._icon_photo = None
@@ -1257,7 +1267,7 @@ class YATMBLauncherApp(tk.Tk):
         c2.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
         notes = [
             ("Zero-Config Baseline", "Starts cleanly at 1920x1080 Windowed, Original internal, Storybook Meadow F1 menu, Aniso 16x, Frame Gen Off, 60 FPS."),
-            ("Native 720p–4K & Locked 60 FPS", "Supports Original, 720p, 900p, 1080p, 1440p, and native 4K (2160p) with linear UI scaling. Pick it here or in-game (F1)."),
+            ("Native 720p–8K & 60 FPS", "Supports Original, 720p, 900p, 1080p, 1440p, 4K (2160p), 6K (3456p) and 8K (4320p) with linear UI scaling. Pick it here or in-game (F1)."),
             ("No Personal Settings Bundled", "Your yatmb.ini and saves stay strictly local on your PC; updates never overwrite them."),
             ("Controls", "Supports Xbox, DualSense, Nintendo Switch / Switch 2 Pro controllers, plus Keyboard."),
         ]
@@ -1510,21 +1520,29 @@ class YATMBLauncherApp(tk.Tk):
 
         left = self._card(cols, "DISPLAY & RESOLUTION")
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
-        self._combo_row(left, "Internal Resolution", "resolution", ["original", "720", "900", "1080", "1440", "2160"],
-                        hint="original = console tier. 1080 / 1440 / 2160 (4K) lock native UE5 resolution with crisp UI scaling.")
+        self._combo_row(left, "Internal Resolution", "resolution", ["original", "720", "900", "1080", "1440", "2160", "3456", "4320"],
+                        hint="original = console tier. 1080 / 1440 / 2160 (4K) / 3456 (6K) / 4320 (8K) lock native UE5 resolution with crisp UI scaling.")
         self._combo_row(left, "Output / Window Size", "output_res",
-                        ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"])
+                        ["1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160", "6144x3456", "7680x4320"])
         self._combo_row(left, "Window Mode", "fullscreen", ["0", "1"], hint="0 = Windowed, 1 = Fullscreen")
-        self._combo_row(left, "Upscaler", "upscaler", ["fsr", "bilinear", "off", "smrs"])
+        self._combo_row(left, "Upscaler", "upscaler", ["fsr", "dlss", "bilinear", "off", "smrs"])
+        self._combo_row(left, "DLSS 5 Neural Rendering", "dlss5", ["off", "on"],
+                        hint="Needs upscaler = dlss and your own nvngx_dlssnr.dll beside yatmb.exe")
         self._combo_row(left, "FSR Sharpness (0-100)", "sharpness", ["0", "40", "60", "80", "90", "100"])
         self._combo_row(left, "V-Sync / Present", "vk_present", ["mailbox", "fifo", "immediate"])
+        self._combo_row(left, "Color Preset", "color_preset", ["default", "vivid", "clarity"])
+        self._combo_row(left, "Perf Overlay", "perf_overlay", ["off", "fps", "full"])
 
         right = self._card(cols, "PERFORMANCE, COLOR & INPUT")
         right.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
         self._combo_row(right, "Frame Generation", "fg_mode", ["off", "msm_fg", "fsr3_fg", "xefg"])
         self._combo_row(right, "FPS Limit", "fps_limit", ["60", "120", "144", "30"])
-        self._combo_row(right, "Color Preset", "color_preset", ["default", "vivid", "clarity"])
-        self._combo_row(right, "Perf Overlay", "perf_overlay", ["off", "fps", "full"])
+        self._combo_row(right, "HDR Output (HDR10)", "hdr", ["off", "on"])
+        self._combo_row(right, "HDR Peak Brightness (nits)", "hdr_peak",
+                        ["400", "600", "800", "1000", "1500", "2000", "4000"])
+        self._combo_row(right, "HDR Paper White (nits)", "hdr_paper_white", ["80", "120", "160", "203", "250", "300", "400"])
+        self._combo_row(right, "HDR UI Brightness (nits)", "hdr_ui_brightness",
+                        ["80", "120", "160", "203", "250", "300", "400"])
         self._combo_row(right, "Anisotropic Filtering", "aniso", ["game", "2", "4", "8", "16"])
         self._combo_row(right, "Controller Button Layout", "pad_layout", ["auto", "nintendo", "xbox", "xbox_prompts"])
         self._combo_row(
